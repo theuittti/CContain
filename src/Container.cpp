@@ -1,0 +1,67 @@
+#include <Container.hpp>
+#include <iostream>
+#include <sched.h>   
+#include <sys/wait.h> 
+#include <unistd.h>   
+#include <vector>     
+#include <cstring>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+
+
+Container::Container(const ContainerConfig& config){
+    config_ = config;
+    stack_.resize(1024*1024);
+}
+
+Container::~Container() {
+    std::cout << "Контейнер уничтожен." << std::endl;
+}
+
+void Container::start() {
+    void* stack_top = stack_.data() + stack_.size();
+    child_pid = clone(runner, stack_top, CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWPID | SIGCHLD, this);
+    
+    if (child_pid == -1) {
+        throw std::runtime_error("Failed to clone: " + std::string(strerror(errno)));
+    }
+}
+
+int Container::runner(void *args){
+    auto self = static_cast<Container*>(args);
+    self->setup();
+    return 0;
+}
+
+void Container::wait() {
+    if (child_pid != -1) {
+        waitpid(child_pid, nullptr, 0);
+    }
+}
+
+void Container::setup(){
+    sethostname(config_.hostname.c_str(), config_.hostname.size());
+    mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL);
+
+
+    mount(config_.rootfs_path.c_str(), config_.rootfs_path.c_str(), NULL, MS_BIND | MS_REC, NULL);
+
+    chdir(config_.rootfs_path.c_str());
+    mkdir(".oldroot", 0777);
+
+    if (syscall(SYS_pivot_root, ".", ".oldroot") == -1) {
+        perror("pivot_root");
+    }
+
+    chdir("/");
+    mount("proc", "/proc", "proc", 0, NULL);
+
+    umount2("/.oldroot", MNT_DETACH);
+    rmdir("/.oldroot");
+
+    char* shell_args[] = { (char*)"/bin/sh", NULL };
+    execvp(shell_args[0], shell_args);
+
+    perror("execvp failed");
+}
