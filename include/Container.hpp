@@ -8,6 +8,7 @@ struct ContainerConfig
 {
     std::string hostname;
     std::filesystem::path rootfs_path;
+    long int memory_limit = -1;
 };
 
 class Container
@@ -19,6 +20,8 @@ private:
 
     static int runner(void* args);
     void setup();
+    void setup_cgroups(pid_t pid);
+    void clear_cgroups();
     
 public:
     Container(const ContainerConfig& config);

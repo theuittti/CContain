@@ -8,6 +8,9 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <filesystem>
+#include <fstream>
+
 
 
 Container::Container(const ContainerConfig& config){
@@ -16,6 +19,7 @@ Container::Container(const ContainerConfig& config){
 }
 
 Container::~Container() {
+    clear_cgroups();
     std::cout << "Контейнер уничтожен." << std::endl;
 }
 
@@ -25,6 +29,10 @@ void Container::start() {
     
     if (child_pid == -1) {
         throw std::runtime_error("Failed to clone: " + std::string(strerror(errno)));
+    }
+    
+    if (config_.memory_limit > 0){
+        setup_cgroups(child_pid);
     }
 }
 
@@ -38,6 +46,35 @@ void Container::wait() {
     if (child_pid != -1) {
         waitpid(child_pid, nullptr, 0);
     }
+}
+
+void Container::setup_cgroups(pid_t pid)
+{
+    std::string path = "/sys/fs/cgroup/CContain";
+    std::cout << path;
+    try {
+        std::filesystem::create_directories(path);
+    } catch (const std::exception& e) {
+        throw std::runtime_error("Failed to create cgroup dir: " + std::string(e.what()));
+    }
+
+    std::ofstream procs(path + "/cgroup.procs");
+    std::ofstream mem_max(path + "/memory.max");
+
+    if (!procs.is_open() || !mem_max.is_open()) {
+        throw std::runtime_error("Failed to open cgroup files. Are you root?");
+    }
+
+    procs << pid << std::endl;
+    mem_max << config_.memory_limit << std::endl;
+
+    if (procs.fail() || mem_max.fail()) {
+        throw std::runtime_error("Failed to write to cgroup files");
+    }
+}
+
+void Container::clear_cgroups(){
+    std::filesystem::remove("/sys/fs/cgroup/CContain");
 }
 
 void Container::setup(){
