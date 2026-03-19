@@ -4,6 +4,8 @@ obj/
 
 CContain
 
+storage/
+overlay/
 rootfs/
 *.tar.gz
 *.tar
