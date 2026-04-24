@@ -10,5 +10,13 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 include_directories(include)
 
 add_executable(CContain
- src/main.cpp
- src/Container.cpp)
+    src/main.cpp
+    src/Container.cpp
+    src/Network.cpp
+)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBNL3 REQUIRED libnl-3.0 libnl-route-3.0)
+
+include_directories(${LIBNL3_INCLUDE_DIRS})
+target_link_libraries(CContain ${LIBNL3_LIBRARIES})  # ← ИСПРАВЛЕНО

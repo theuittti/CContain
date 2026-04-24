@@ -1,4 +1,5 @@
 #include <Container.hpp>
+#include <Network.hpp>
 #include <iostream>
 #include <sched.h>   
 #include <sys/wait.h> 
@@ -25,8 +26,13 @@ Container::~Container() {
 
 void Container::start() {
     void* stack_top = stack_.data() + stack_.size();
-    child_pid = clone(runner, stack_top, CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWPID | SIGCHLD, this);
+    child_pid = clone(runner, stack_top, CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWPID | SIGCHLD | CLONE_NEWNET, this);
     
+    std::cout << "Child PID - " << child_pid << std::endl;
+
+    NetworkManager net;
+    net.setupVeth(child_pid);
+
     if (child_pid == -1) {
         throw std::runtime_error("Failed to clone: " + std::string(strerror(errno)));
     }
