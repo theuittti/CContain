@@ -32,6 +32,8 @@ void Container::start() {
 
     NetworkManager net;
     net.setupVeth(child_pid);
+    net.setInterfaceUP("veth_h");
+    net.assignIP("veth_h", "10.0.0.1/24");
 
     if (child_pid == -1) {
         throw std::runtime_error("Failed to clone: " + std::string(strerror(errno)));
@@ -102,6 +104,20 @@ void Container::setup(){
 
     umount2("/.oldroot", MNT_DETACH);
     rmdir("/.oldroot");
+
+    usleep(100000);
+    system("ip link show");
+
+    try {
+        NetworkManager child_net; 
+        child_net.setInterfaceUP("veth_c");
+        child_net.setInterfaceUP("lo");
+        child_net.assignIP("veth_c", "10.0.0.2/24");
+        std::cout << "Interfaces are UP!" << std::endl;
+    }
+    catch (const std::exception& e) {
+        std::cerr << "Net error: " << e.what() << std::endl;
+    }
 
     char* shell_args[] = { (char*)"/bin/sh", NULL };
     execvp(shell_args[0], shell_args);
