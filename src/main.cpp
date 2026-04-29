@@ -2,8 +2,8 @@
  #include <iostream>
 
  int main(int argc, char* argv[]){
-    if (argc < 2) {
-        std::cerr << "Usage: sudo " << argv[0] << " <rootfs_path> [memory_limit_bytes]" << std::endl;
+    if (argc < 3) {
+        std::cerr << "Usage: sudo " << argv[0] << " <rootfs_path> <storage_path> <memory_limit_bytes>" << std::endl;
         return 1;
     }
     try
@@ -11,10 +11,11 @@
         ContainerConfig config;
         config.hostname = "new-container";
         config.rootfs_path = argv[1];
+        config.storage_path = argv[2];
 
-        if (argc >= 3){
+        if (argc >= 4){
             try {
-                config.memory_limit = std::stoll(argv[2]);
+                config.memory_limit = std::stoll(argv[3]);
             } 
             catch (const std::invalid_argument& e){
                 std::cerr << "Memory limit must be a number";

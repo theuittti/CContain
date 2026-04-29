@@ -17,9 +17,12 @@
 Container::Container(const ContainerConfig& config){
     config_ = config;
     stack_.resize(1024*1024);
+    session_id_ = std::to_string(std::time(nullptr));
+
 }
 
 Container::~Container() {
+    clear_overlay();
     clear_cgroups();
     std::cout << "Контейнер уничтожен." << std::endl;
 }
@@ -82,23 +85,24 @@ void Container::setup_cgroups(pid_t pid)
 }
 
 void Container::clear_cgroups(){
-    std::filesystem::remove("/sys/fs/cgroup/CContain");
+    if (std::filesystem::exists("/sys/fs/cgroup/CContain")){
+        std::filesystem::remove("/sys/fs/cgroup/CContain");
+    }
 }
 
 void Container::setup(){
     sethostname(config_.hostname.c_str(), config_.hostname.size());
     mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL);
 
+    mount_overlay();
 
-    mount(config_.rootfs_path.c_str(), config_.rootfs_path.c_str(), NULL, MS_BIND | MS_REC, NULL);
-
-    chdir(config_.rootfs_path.c_str());
+    chdir((config_.storage_path / ("session" + session_id_ + "/merged")).c_str());
     mkdir(".oldroot", 0777);
-
+    
     if (syscall(SYS_pivot_root, ".", ".oldroot") == -1) {
         perror("pivot_root");
     }
-
+    
     chdir("/");
     mount("proc", "/proc", "proc", 0, NULL);
 
@@ -123,4 +127,26 @@ void Container::setup(){
     execvp(shell_args[0], shell_args);
 
     perror("execvp failed");
+}
+
+void Container::mount_overlay(){
+
+    std::filesystem::path session_path = config_.storage_path / ("session" + session_id_);
+
+    std::filesystem::create_directories(session_path / "upper");
+    std::filesystem::create_directories(session_path / "work");
+    std::filesystem::create_directories(session_path / "merged");
+
+    std::string opt = "lowerdir=" + config_.rootfs_path.string() + 
+                      ",upperdir=" + (session_path / "upper").string() + 
+                      ",workdir=" + (session_path / "work").string();
+
+    if (mount("overlay", (session_path.string() + "/merged").c_str(), "overlay", 0, opt.c_str()) == -1){
+        throw std::runtime_error("Failed to mount overlay");
+    }
+
+}
+
+void Container::clear_overlay(){
+    std::filesystem::remove_all(config_.storage_path / ("session" + session_id_));
 }
