@@ -1,7 +1,10 @@
 #include <Network.hpp>
 #include <netlink/route/addr.h>
+#include <netlink/route/route.h>
 #include <arpa/inet.h>
 #include <iostream>
+#include <fstream>
+#include <string>
 
 NetworkManager::NetworkManager(){
     sock_ = nl_socket_alloc();
@@ -100,4 +103,58 @@ void NetworkManager::assignIP(const std::string& ifname, const std::string& ip_m
         throw std::runtime_error("Failed to assign IP: " + std::string(nl_geterror(err)));
     }
 
+}
+
+void NetworkManager::enableIpForward(bool enable){
+    const std::string path = "/proc/sys/net/ipv4/ip_forward";
+    std::ofstream file(path);
+
+    if (!file.is_open()){
+        throw std::runtime_error("Failed to open" + path);
+    }
+
+    file << (enable ? 1 : 0);
+
+    if (file.fail()){
+        throw std::runtime_error("Failed to write in file" + path);
+    }
+
+    file.close();
+}
+
+void NetworkManager::setDefualtGateway(const std::string& gateway_ip){
+    struct rtnl_route* route = rtnl_route_alloc();
+    struct nl_addr* gateway = nullptr;
+    struct nl_addr* dst = nullptr;
+    struct rtnl_link* link = nullptr;
+
+    int err = rtnl_link_get_kernel(sock_, 0, "veth_c", &link);
+    if (err < 0) {throw std::runtime_error("Failed to get link from name and socket: veth_с");}
+    int if_index = rtnl_link_get_ifindex(link);
+
+
+    nl_addr_parse(gateway_ip.c_str(), AF_INET, &gateway);
+    nl_addr_parse("0.0.0.0/0", AF_INET, &dst);
+
+    rtnl_route_set_scope(route, RT_SCOPE_UNIVERSE);
+    rtnl_route_set_family(route, AF_INET);
+    rtnl_route_set_dst(route, dst);
+    
+    struct rtnl_nexthop* nh = rtnl_route_nh_alloc();
+    rtnl_route_nh_set_ifindex(nh, if_index);
+    rtnl_route_nh_set_gateway(nh, gateway);
+
+    rtnl_route_add_nexthop(route, nh);
+    rtnl_route_add(sock_, route, NLM_F_CREATE);
+
+    rtnl_link_put(link);
+    nl_addr_put(gateway);
+    nl_addr_put(dst);
+    rtnl_route_put(route);
+}
+
+void NetworkManager::addDNS(){
+    std::ofstream dns("etc/resolv.conf");
+    dns << "nameserver 8.8.8.8";
+    dns.close();
 }

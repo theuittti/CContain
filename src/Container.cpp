@@ -98,7 +98,9 @@ void Container::setup(){
 
     chdir((config_.storage_path / ("session" + session_id_ + "/merged")).c_str());
     mkdir(".oldroot", 0777);
-    
+
+    NetworkManager::addDNS();
+
     if (syscall(SYS_pivot_root, ".", ".oldroot") == -1) {
         perror("pivot_root");
     }
@@ -117,6 +119,7 @@ void Container::setup(){
         child_net.setInterfaceUP("veth_c");
         child_net.setInterfaceUP("lo");
         child_net.assignIP("veth_c", "10.0.0.2/24");
+        child_net.setDefualtGateway("10.0.0.1");
         std::cout << "Interfaces are UP!" << std::endl;
     }
     catch (const std::exception& e) {
