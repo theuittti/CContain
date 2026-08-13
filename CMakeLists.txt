@@ -11,6 +11,7 @@ include_directories(include)
 
 add_executable(CContain
     src/main.cpp
+    src/Args.cpp
     src/Container.cpp
     src/Network.cpp
 )
@@ -20,3 +21,10 @@ pkg_check_modules(LIBNL3 REQUIRED libnl-3.0 libnl-route-3.0)
 
 include_directories(${LIBNL3_INCLUDE_DIRS})
 target_link_libraries(CContain ${LIBNL3_LIBRARIES})  # ← ИСПРАВЛЕНО
+
+# --- Tests ---
+# parseArgs() has no namespace/root dependency, so it's covered by a plain
+# unit test that runs without privileges (unlike the rest of the project).
+enable_testing()
+add_executable(test_args tests/test_args.cpp src/Args.cpp)
+add_test(NAME test_args COMMAND test_args)

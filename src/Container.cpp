@@ -30,7 +30,11 @@ Container::~Container() {
 void Container::start() {
     void* stack_top = stack_.data() + stack_.size();
     child_pid = clone(runner, stack_top, CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWPID | SIGCHLD | CLONE_NEWNET, this);
-    
+
+    if (child_pid == -1) {
+        throw std::runtime_error("Failed to clone: " + std::string(strerror(errno)));
+    }
+
     std::cout << "Child PID - " << child_pid << std::endl;
 
     NetworkManager net;
@@ -38,10 +42,6 @@ void Container::start() {
     net.setInterfaceUP("veth_h");
     net.assignIP("veth_h", "10.0.0.1/24");
 
-    if (child_pid == -1) {
-        throw std::runtime_error("Failed to clone: " + std::string(strerror(errno)));
-    }
-    
     if (config_.memory_limit > 0){
         setup_cgroups(child_pid);
     }
@@ -85,8 +85,15 @@ void Container::setup_cgroups(pid_t pid)
 }
 
 void Container::clear_cgroups(){
-    if (std::filesystem::exists("/sys/fs/cgroup/CContain")){
-        std::filesystem::remove("/sys/fs/cgroup/CContain");
+    // Called from the (implicitly noexcept) destructor, so failures must be
+    // reported, not thrown — a throwing removal here would call std::terminate.
+    std::error_code ec;
+    const std::string path = "/sys/fs/cgroup/CContain";
+    if (std::filesystem::exists(path, ec)){
+        std::filesystem::remove(path, ec);
+        if (ec){
+            std::cerr << "Warning: failed to remove cgroup " << path << ": " << ec.message() << std::endl;
+        }
     }
 }
 
@@ -151,5 +158,10 @@ void Container::mount_overlay(){
 }
 
 void Container::clear_overlay(){
-    std::filesystem::remove_all(config_.storage_path / ("session" + session_id_));
+    // Same reasoning as clear_cgroups(): never throw out of the destructor path.
+    std::error_code ec;
+    std::filesystem::remove_all(config_.storage_path / ("session" + session_id_), ec);
+    if (ec){
+        std::cerr << "Warning: failed to remove overlay session dir: " << ec.message() << std::endl;
+    }
 }
