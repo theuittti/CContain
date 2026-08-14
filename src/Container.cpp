@@ -11,13 +11,21 @@
 #include <sys/syscall.h>
 #include <filesystem>
 #include <fstream>
+#include <ctime>
 
-
+namespace {
+    // Combines wall-clock time with the host PID so two containers started
+    // within the same second (e.g. concurrent invocations of CContain) get
+    // distinct session/storage directories instead of colliding.
+    std::string makeSessionId(std::time_t now, pid_t pid){
+        return std::to_string(now) + "-" + std::to_string(pid);
+    }
+}
 
 Container::Container(const ContainerConfig& config){
     config_ = config;
     stack_.resize(1024*1024);
-    session_id_ = std::to_string(std::time(nullptr));
+    session_id_ = makeSessionId(std::time(nullptr), getpid());
 
 }
 
