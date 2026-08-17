@@ -20,6 +20,9 @@ namespace {
     std::string makeSessionId(std::time_t now, pid_t pid){
         return std::to_string(now) + "-" + std::to_string(pid);
     }
+
+    // Must match the veth_h/veth_c addresses assigned below.
+    const std::string kContainerSubnet = "10.0.0.0/24";
 }
 
 Container::Container(const ContainerConfig& config){
@@ -32,6 +35,7 @@ Container::Container(const ContainerConfig& config){
 Container::~Container() {
     clear_overlay();
     clear_cgroups();
+    clear_network();
     std::cout << "Контейнер уничтожен." << std::endl;
 }
 
@@ -49,6 +53,12 @@ void Container::start() {
     net.setupVeth(child_pid);
     net.setInterfaceUP("veth_h");
     net.assignIP("veth_h", "10.0.0.1/24");
+
+    // Without host-side forwarding + NAT, the container has an address and a
+    // route to the host but nothing routes its traffic past veth_h to the
+    // real network - it can reach the host, not the internet.
+    NetworkManager::enableIpForward(true);
+    NetworkManager::addMasquerade(kContainerSubnet);
 
     if (config_.memory_limit > 0){
         setup_cgroups(child_pid);
@@ -172,4 +182,10 @@ void Container::clear_overlay(){
     if (ec){
         std::cerr << "Warning: failed to remove overlay session dir: " << ec.message() << std::endl;
     }
+}
+
+void Container::clear_network(){
+    // removeMasquerade() itself never throws - safe to call unconditionally
+    // from the destructor path.
+    NetworkManager::removeMasquerade(kContainerSubnet);
 }

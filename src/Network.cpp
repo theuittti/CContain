@@ -5,6 +5,7 @@
 #include <iostream>
 #include <fstream>
 #include <string>
+#include <cstdlib>
 
 NetworkManager::NetworkManager(){
     sock_ = nl_socket_alloc();
@@ -157,4 +158,23 @@ void NetworkManager::addDNS(){
     std::ofstream dns("etc/resolv.conf");
     dns << "nameserver 8.8.8.8";
     dns.close();
+}
+
+// enableIpForward() + assignIP()/setDefualtGateway() alone get the container
+// an address and a route to the host, but without NAT on the host side
+// nothing routes container traffic past veth_h out to the real network.
+void NetworkManager::addMasquerade(const std::string& subnet){
+    std::string cmd = "iptables -t nat -A POSTROUTING -s " + subnet + " -j MASQUERADE";
+    if (system(cmd.c_str()) != 0){
+        throw std::runtime_error("Failed to add MASQUERADE rule for " + subnet +
+                                  " (is iptables installed and are we root?)");
+    }
+}
+
+void NetworkManager::removeMasquerade(const std::string& subnet){
+    // Called from container teardown, which must not throw - warn instead.
+    std::string cmd = "iptables -t nat -D POSTROUTING -s " + subnet + " -j MASQUERADE";
+    if (system(cmd.c_str()) != 0){
+        std::cerr << "Warning: failed to remove MASQUERADE rule for " << subnet << std::endl;
+    }
 }

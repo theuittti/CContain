@@ -18,6 +18,8 @@ class NetworkManager
         void static enableIpForward(bool enable);
         void setDefualtGateway(const std::string& gateway_ip);
         void static addDNS();
+        void static addMasquerade(const std::string& subnet);
+        void static removeMasquerade(const std::string& subnet);
 
     private:
         struct nl_sock* sock_;

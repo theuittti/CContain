@@ -26,6 +26,7 @@ private:
     void clear_cgroups();
     void mount_overlay();
     void clear_overlay();
+    void clear_network();
 
 public:
     Container(const ContainerConfig& config);
