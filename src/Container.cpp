@@ -23,6 +23,18 @@ namespace {
 
     // Must match the veth_h/veth_c addresses assigned below.
     const std::string kContainerSubnet = "10.0.0.0/24";
+
+    // Zero functional value. "Контейнер уничтожен." on teardown deserved a
+    // counterpart on the way up.
+    void printBanner(){
+        std::cout <<
+R"(   ____ ____            _        _
+  / ___/ ___|___  _ __ | |_ __ _(_)_ __
+ | |  | |   / _ \| '_ \| __/ _` | | '_ \
+ | |__| |__| (_) | | | | || (_| | | | | |
+  \____\____\___/|_| |_|\__\__,_|_|_| |_|
+)" << "        контейнер оживает...\n" << std::endl;
+    }
 }
 
 Container::Container(const ContainerConfig& config){
@@ -40,6 +52,8 @@ Container::~Container() {
 }
 
 void Container::start() {
+    printBanner();
+
     void* stack_top = stack_.data() + stack_.size();
     child_pid = clone(runner, stack_top, CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWPID | SIGCHLD | CLONE_NEWNET, this);
 
